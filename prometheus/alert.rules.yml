@@ -1,0 +1,44 @@
+# Alert rules for the monitoring stack and the host it watches.
+# Thresholds are deliberately simple starting points — tune them to
+# your server's normal behaviour instead of copying them blindly.
+
+groups:
+  - name: host-alerts
+    rules:
+      - alert: InstanceDown
+        expr: up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Target {{ $labels.job }} ({{ $labels.instance }}) is down"
+          description: "Prometheus has been unable to scrape {{ $labels.instance }} for over a minute."
+
+      - alert: HighCpuUsage
+        expr: 100 - (avg(rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Host CPU usage above 85% for 5 minutes"
+          description: "Average CPU usage is {{ printf \"%.1f\" $value }}%. Check top processes on the host."
+
+      - alert: HighMemoryUsage
+        expr: (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100 > 90
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Host memory usage above 90% for 5 minutes"
+          description: "Memory usage is {{ printf \"%.1f\" $value }}%. The OOM killer may start terminating processes."
+
+      - alert: DiskAlmostFull
+        expr: |
+          (1 - node_filesystem_avail_bytes{mountpoint="/", fstype!="rootfs"}
+             / node_filesystem_size_bytes{mountpoint="/", fstype!="rootfs"}) * 100 > 85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Root filesystem above 85% full"
+          description: "Root filesystem usage is {{ printf \"%.1f\" $value }}%. Clean logs, old images, or expand the disk."
