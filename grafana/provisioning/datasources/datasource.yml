@@ -1,0 +1,14 @@
+# Grafana datasource provisioning: Prometheus is wired up on first
+# boot, no clicking through the UI required. The uid is referenced
+# by the provisioned dashboard, so keep them in sync.
+
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    uid: prometheus
+    isDefault: true
+    editable: false
