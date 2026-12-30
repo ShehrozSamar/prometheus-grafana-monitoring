@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate stack structure
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PyYAML
+        run: pip install pyyaml
+      - name: Structural validation
+        run: python3 scripts/validate_stack.py
+      - name: Unit tests
+        run: python3 -m unittest discover -s tests -v
+
+  config-checks:
+    name: Compose, promtool and amtool checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate docker-compose.yml
+        # Dummy value only so Compose interpolation succeeds in CI;
+        # real passwords live in a local .env, never in the repo.
+        env:
+          GRAFANA_ADMIN_PASSWORD: ci-placeholder-not-a-real-password
+        run: docker compose config -q
+      - name: Check Prometheus config and alert rules
+        run: |
+          docker run --rm \
+            -v "$PWD/prometheus:/etc/prometheus:ro" \
+            --entrypoint promtool prom/prometheus:v2.55.1 \
+            check config /etc/prometheus/prometheus.yml
+          docker run --rm \
+            -v "$PWD/prometheus:/etc/prometheus:ro" \
+            --entrypoint promtool prom/prometheus:v2.55.1 \
+            check rules /etc/prometheus/alert.rules.yml
+      - name: Check Alertmanager config
+        run: |
+          docker run --rm \
+            -v "$PWD/alertmanager:/etc/alertmanager:ro" \
+            --entrypoint amtool prom/alertmanager:v0.27.0 \
+            check-config /etc/alertmanager/alertmanager.yml
